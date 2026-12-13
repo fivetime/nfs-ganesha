@@ -142,6 +142,14 @@ Clients(client list, empty)
 
         \*          Match any client
         @name       Netgroup name
+        tlsid:id    The identity of the certificate a client presented for
+                    RPC-with-TLS, whatever its address: URI: followed by
+                    the first URI subject alternative name of the
+                    certificate, or CN: followed by its common name if it
+                    has no such name. The identity must be exactly that
+                    (tlsid:URI:urn:example:tenant:42). A client that
+                    presented no certificate matches no such entry, so
+                    the entry grants nothing without mutual TLS.
         x.x.x.x/y   IPv4 network address, IPv6 addresses are also allowed
                     but the format is too complex to show here
         wildcarded  If the string contains at least one ? or *

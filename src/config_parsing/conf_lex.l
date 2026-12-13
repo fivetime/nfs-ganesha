@@ -146,6 +146,7 @@ WP           ({WR}|{SPLAT}|{HUH})
 WILDCARD     ({WC}*{WP})+{WC}*
 
 COMMENTEXT	 #.*$
+TLSID        tlsid:[a-zA-Z0-9\._~:\/@+\-]+
 ID_CHARS [a-zA-Z_][a-zA-Z0-9_\-]*
 NETGROUP_CHARS [a-zA-Z_][a-zA-Z0-9_.\-]*
 
@@ -450,6 +451,12 @@ INCLUDE_URL  {URLTYPES}:\/\/[a-zA-Z0-9\-\.\_&=\/]+
 	DEBUG_LEX("pathname:%s", yytext);
 	yylval->token = save_token(yytext, false, false, stp);
 	return TOK_PATH;
+}
+
+<TERM>{TLSID}  { /* the identity of a TLS client certificate, for clients */
+	DEBUG_LEX("token value:%s",yytext);
+	yylval->token = save_token(yytext, false, false, stp);
+	return TOKEN;
 }
 
 <TERM>{DIGIT_LEADING_NAME}  {

@@ -100,8 +100,13 @@ enum exportlist_client_type {
 	WILDCARDHOST_CLIENT = 3,
 	GSSPRINCIPAL_CLIENT = 4,
 	MATCH_ANY_CLIENT = 5,
-	BAD_CLIENT = 6
+	/** The identity of a TLS client certificate, whatever the address */
+	TLS_IDENTITY_CLIENT = 6,
+	BAD_CLIENT = 7
 };
+
+/** What a client list entry that names a TLS identity starts with */
+#define TLS_IDENTITY_CLIENT_PREFIX "tlsid:"
 
 struct base_client_entry {
 	struct glist_head cle_list;

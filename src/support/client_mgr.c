@@ -1918,6 +1918,7 @@ static char *client_types[] = { [PROTO_CLIENT] = "PROTO_CLIENT",
 				[WILDCARDHOST_CLIENT] = "WILDCARDHOST_CLIENT",
 				[GSSPRINCIPAL_CLIENT] = "GSSPRINCIPAL_CLIENT",
 				[MATCH_ANY_CLIENT] = "MATCH_ANY_CLIENT",
+				[TLS_IDENTITY_CLIENT] = "TLS_IDENTITY_CLIENT",
 				[BAD_CLIENT] = "BAD_CLIENT" };
 
 int StrClient(struct display_buffer *dspbuf, struct base_client_entry *client)
@@ -2039,6 +2040,17 @@ struct base_client_entry *is_base_client_exact_match(
 
 		case WILDCARDHOST_CLIENT:
 			if (strcmp(cli->str, client_tok) == 0)
+				goto found;
+			break;
+
+		case TLS_IDENTITY_CLIENT:
+			if (strncmp(client_tok, TLS_IDENTITY_CLIENT_PREFIX,
+				    sizeof(TLS_IDENTITY_CLIENT_PREFIX) - 1) ==
+				    0 &&
+			    strcmp(cli->str,
+				   client_tok +
+					   sizeof(TLS_IDENTITY_CLIENT_PREFIX) -
+					   1) == 0)
 				goto found;
 			break;
 
@@ -2179,7 +2191,16 @@ int add_client(enum log_components component, struct glist_head *client_list,
 		cli->str = gsh_strdup(client_tok, mem_comp);
 		cli->type = WILDCARDHOST_CLIENT;
 		break;
-	case TERM_TOKEN: /* only dns names now. */
+	case TERM_TOKEN: /* a TLS identity, else a dns name */
+		if (strncmp(client_tok, TLS_IDENTITY_CLIENT_PREFIX,
+			    sizeof(TLS_IDENTITY_CLIENT_PREFIX) - 1) == 0) {
+			cli->str = gsh_strdup(
+				client_tok +
+					sizeof(TLS_IDENTITY_CLIENT_PREFIX) - 1,
+				mem_comp);
+			cli->type = TLS_IDENTITY_CLIENT;
+			break;
+		}
 		rc = gsh_getaddrinfo(client_tok, NULL, NULL, &info,
 				     nfs_param.core_param.enable_AUTHSTATS);
 		if (rc == 0) {
@@ -2333,6 +2354,37 @@ out:
 }
 
 /**
+ * @brief Whether the request came with a TLS client certificate of an identity
+ *
+ * The identity is what the transport took from the certificate once it had
+ * verified it ("URI:" and the certificate's first URI subject alternative
+ * name, else "CN:" and its common name). A connection that presented no
+ * certificate has none, whatever XprtSec the export asks for.
+ *
+ * @param[in]  identity  The identity a client list entry names
+ *
+ * @return true if the request's connection has exactly that identity.
+ */
+static bool tls_identity_is(const char *identity)
+{
+#ifdef USE_TLS
+	SVCXPRT *xprt;
+
+	if (op_ctx == NULL || op_ctx->nfs_reqdata == NULL)
+		return false;
+
+	xprt = op_ctx->nfs_reqdata->svc.rq_xprt;
+	if (xprt == NULL || !xprt->xp_tls.tls_established ||
+	    !xprt->xp_tls.mtls || xprt->xp_tls.peer_id[0] == '\0')
+		return false;
+
+	return strcmp(xprt->xp_tls.peer_id, identity) == 0;
+#else
+	return false;
+#endif
+}
+
+/**
  * @brief Match a specific client in a client list
  *
  * @param[in]  hostaddr          Host to search for
@@ -2448,6 +2500,11 @@ client_match(enum log_components component, const char *str,
 			/** @todo BUGAZOMEU a completer lors de l'integration de RPCSEC_GSS */
 			LogCrit(COMPONENT_EXPORT,
 				"Unsupported type GSS_PRINCIPAL_CLIENT");
+			break;
+
+		case TLS_IDENTITY_CLIENT:
+			if (tls_identity_is(client->str))
+				goto out;
 			break;
 
 		case MATCH_ANY_CLIENT:
