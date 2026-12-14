@@ -1,0 +1,68 @@
+# NFS-Ganesha with TLS client identities (branch tls-identity), on the Ceph
+# image the cluster runs, for a CephNFS of its own (spec.server.image).
+#
+#   podman build -t <registry>/ceph-nfs-ganesha:<tag> fivetime/
+#
+# Everything is pinned: the base by digest, the sources by commit and the
+# Ceph headers by version. Only the Ganesha packages of the base are
+# replaced; every Ceph library and daemon stays as it is.
+
+ARG CEPH_IMAGE=ghcr.io/fivetime/ceph@sha256:17d1c612ef4c73d56bc3cd963bb609f29832bebeebac079438967128024f28f5
+
+FROM ${CEPH_IMAGE} AS build
+# Must be the Ceph version of the base image (ceph --version).
+ARG CEPH_DEVEL_VERSION=20.2.4
+ARG GANESHA_REPO=https://github.com/fivetime/nfs-ganesha.git
+ARG GANESHA_COMMIT=78f246716df654b6328610fd9368a995627be0bd
+# The commit of fivetime/ntirpc that GANESHA_COMMIT has as src/libntirpc.
+ARG NTIRPC_COMMIT=b34e31bfd10540d37f9f56eaa17348bcf49e660d
+
+RUN printf '[ceph-devel]\nname=ceph-devel\nbaseurl=https://download.ceph.com/rpm-%s/el9/x86_64/\ngpgcheck=0\nenabled=1\n' \
+        "${CEPH_DEVEL_VERSION}" > /etc/yum.repos.d/ceph-devel.repo && \
+    dnf install -y --setopt=install_weak_deps=0 --enablerepo=crb \
+        gcc gcc-c++ make cmake bison flex git-core \
+        libcephfs-devel-${CEPH_DEVEL_VERSION} librados-devel-${CEPH_DEVEL_VERSION} \
+        userspace-rcu-devel openssl-devel dbus-devel krb5-devel \
+        libnfsidmap-devel libblkid-devel libcap-devel libacl-devel \
+        libuuid-devel libattr-devel && \
+    dnf clean all
+
+RUN git init -q /src && cd /src && \
+    git remote add origin "${GANESHA_REPO}" && \
+    git fetch -q --depth 1 origin "${GANESHA_COMMIT}" && \
+    git checkout -q FETCH_HEAD && \
+    git submodule update -q --init --depth 1 src/libntirpc && \
+    test "$(git rev-parse HEAD)" = "${GANESHA_COMMIT}" && \
+    test "$(git -C src/libntirpc rev-parse HEAD)" = "${NTIRPC_COMMIT}"
+
+RUN mkdir /build && cd /build && \
+    cmake /src/src -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr \
+        -DUSE_TLS=ON -DUSE_OPENSSL=ON -DUSE_TAILSCALE_IDENTITY=OFF \
+        -DUSE_FSAL_CEPH=ON -DUSE_RADOS_RECOV=ON -DRADOS_URLS=ON \
+        -DUSE_DBUS=ON -DUSE_GSS=ON -DUSE_ACL_MAPPING=ON \
+        -DUSE_NFS3=OFF -DUSE_NLM=OFF -DUSE_RQUOTA=OFF -DUSE_9P=OFF \
+        -DUSE_FSAL_RGW=OFF -DUSE_FSAL_GLUSTER=OFF -DUSE_FSAL_GPFS=OFF \
+        -DUSE_FSAL_XFS=OFF -DUSE_FSAL_LUSTRE=OFF -DUSE_FSAL_KVSFS=OFF \
+        -DUSE_FSAL_PROXY_V4=OFF -DUSE_FSAL_PROXY_V3=OFF -DUSE_FSAL_NULL=OFF \
+        -DUSE_FSAL_MEM=OFF -DUSE_FSAL_VFS=OFF -DUSE_FSAL_SAUNAFS=OFF \
+        -DUSE_ADMIN_TOOLS=OFF -DUSE_GUI_ADMIN_TOOLS=OFF -DUSE_MONITORING=OFF \
+        -DUSE_LTTNG=OFF -DUSE_UNWIND=OFF -DUSE_MAN_PAGE=OFF -DUSE_KMIP=OFF \
+        -DUSE_GRPC=OFF && \
+    make -j"$(nproc)" && make install DESTDIR=/out && \
+    install -D -m 0644 /src/src/scripts/ganeshactl/org.ganesha.nfsd.conf \
+        /out/etc/dbus-1/system.d/org.ganesha.nfsd.conf
+
+FROM ${CEPH_IMAGE}
+ARG GANESHA_COMMIT=78f246716df654b6328610fd9368a995627be0bd
+# The packaged Ganesha goes first, so that no file of it is left beside the
+# new one. NFSv3, NLM and the RGW FSAL go with it and are not built.
+RUN rpm -qa 'nfs-ganesha*' libntirpc | xargs rpm -e --nodeps && \
+    ! test -e /usr/bin/ganesha.nfsd
+COPY --from=build /out/ /
+RUN ldconfig && mkdir -p /run/ganesha /var/log/ganesha /var/lib/nfs/ganesha && \
+    ganesha.nfsd -v | grep -q 'Release = V15' && \
+    test -x /usr/bin/ganesha-rados-grace && \
+    test -e /usr/lib64/ganesha/libfsalceph.so && \
+    ! ldd /usr/bin/ganesha.nfsd /usr/lib64/ganesha/libfsalceph.so | grep 'not found'
+LABEL org.opencontainers.image.source="https://github.com/fivetime/nfs-ganesha" \
+      org.opencontainers.image.revision="${GANESHA_COMMIT}"
