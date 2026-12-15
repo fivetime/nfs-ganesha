@@ -35,6 +35,9 @@ RUN git init -q /src && cd /src && \
     test "$(git rev-parse HEAD)" = "${GANESHA_COMMIT}" && \
     test "$(git -C src/libntirpc rev-parse HEAD)" = "${NTIRPC_COMMIT}"
 
+# QoS (per-export and per-client rate limits) is off unless built in. It does not
+# build without the cluster QoS option too; cluster QoS stays off as long as
+# NFS_CORE_PARAM has no Cluster_Members.
 RUN mkdir /build && cd /build && \
     cmake /src/src -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr \
         -DUSE_TLS=ON -DUSE_OPENSSL=ON -DUSE_TAILSCALE_IDENTITY=OFF \
@@ -47,7 +50,8 @@ RUN mkdir /build && cd /build && \
         -DUSE_FSAL_MEM=OFF -DUSE_FSAL_VFS=OFF -DUSE_FSAL_SAUNAFS=OFF \
         -DUSE_ADMIN_TOOLS=OFF -DUSE_GUI_ADMIN_TOOLS=OFF -DUSE_MONITORING=OFF \
         -DUSE_LTTNG=OFF -DUSE_UNWIND=OFF -DUSE_MAN_PAGE=OFF -DUSE_KMIP=OFF \
-        -DUSE_GRPC=OFF && \
+        -DUSE_GRPC=OFF \
+        -DENABLE_QOS=ON -DENABLE_CLUSTER_QOS=ON && \
     make -j"$(nproc)" && make install DESTDIR=/out && \
     install -D -m 0644 /src/src/scripts/ganeshactl/org.ganesha.nfsd.conf \
         /out/etc/dbus-1/system.d/org.ganesha.nfsd.conf
@@ -61,6 +65,7 @@ RUN rpm -qa 'nfs-ganesha*' libntirpc | xargs rpm -e --nodeps && \
 COPY --from=build /out/ /
 RUN ldconfig && mkdir -p /run/ganesha /var/log/ganesha /var/lib/nfs/ganesha && \
     ganesha.nfsd -v | grep -q 'Release = V15' && \
+    grep -qa max_export_combined_bw /usr/lib64/libganesha_nfsd.so.* && \
     test -x /usr/bin/ganesha-rados-grace && \
     test -e /usr/lib64/ganesha/libfsalceph.so && \
     ! ldd /usr/bin/ganesha.nfsd /usr/lib64/ganesha/libfsalceph.so | grep 'not found'
