@@ -87,6 +87,16 @@ use_old_uuid(bool, default false)
     using nodeid, userid, fs_name and mount path. For fresh deployments of 7.0
     and later versions do not set this parameter.
 
+session_timeout(uint32, range 1 to 86400, default 300)
+    For how many seconds the MDS keeps the session of this server, with its
+    caps and file locks, when it hears nothing from it. A server that comes
+    back within that time, on this node or another, finds what its clients
+    are to reclaim. Until it does, the requests of other clients that conflict
+    with what the session holds wait. Whatever the
+    value, the MDS evicts the session once the ``session_autoclose`` of the
+    file system has passed (300 seconds unless changed with ``ceph fs set``):
+    to keep the session for longer, raise both.
+
 reclaim_locks(bool, default false)
     When this server restarts, have the MDS keep the file locks that the
     server held before, until the NFS clients have reclaimed them or the grace

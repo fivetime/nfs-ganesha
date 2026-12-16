@@ -295,6 +295,8 @@ static struct config_item ceph_items[] = {
 	CONF_ITEM_BOOL("zerocopy", false, ceph_fsal_module, zerocopy),
 	CONF_ITEM_BOOL("use_old_uuid", false, ceph_fsal_module, use_old_uuid),
 	CONF_ITEM_BOOL("reclaim_locks", false, ceph_fsal_module, reclaim_locks),
+	CONF_ITEM_UI32("session_timeout", 1, 86400, 300, ceph_fsal_module,
+		       session_timeout),
 	CONF_ITEM_BOOL("register_service", false, ceph_fsal_module,
 		       register_service),
 	CONF_ITEM_STR("nodeid", 1, MAXPATHLEN, NULL, ceph_fsal_module, nodeid),
@@ -818,9 +820,10 @@ static int reclaim_reset(struct ceph_mount *cm)
 
 	/*
 	 * Set long timeout for the session to ensure that MDS doesn't lose
-	 * state before server can come back and do recovery.
+	 * state before server can come back and do recovery. The MDS evicts
+	 * us anyway once the session_autoclose of the file system has passed.
 	 */
-	ceph_set_session_timeout(cm->cmount, 300);
+	ceph_set_session_timeout(cm->cmount, CephFSM.session_timeout);
 
 	/*
 	 * For combination of nodeid, fs_name, userid and mount path, there is
