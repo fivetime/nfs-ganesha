@@ -94,6 +94,7 @@ struct ceph_fsal_module {
 	bool async;
 	bool zerocopy;
 	bool use_old_uuid;
+	bool reclaim_locks;
 	bool register_service;
 	char *nodeid;
 	/* client_oc related */
@@ -130,6 +131,10 @@ struct ceph_mount {
 	int64_t cm_fscid;
 	/* cmpount export_id for reclaim uuid */
 	uint16_t cm_export_id;
+	/** The MDS holds the locks of our previous session until we call
+	 *  ceph_finish_reclaim()
+	 */
+	bool cm_reclaim_locks;
 	/* an export for release upcalls */
 	struct ceph_export *cm_export;
 	/** The flag to track the delegation enablement

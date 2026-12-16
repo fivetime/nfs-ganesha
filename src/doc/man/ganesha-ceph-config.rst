@@ -87,6 +87,16 @@ use_old_uuid(bool, default false)
     using nodeid, userid, fs_name and mount path. For fresh deployments of 7.0
     and later versions do not set this parameter.
 
+reclaim_locks(bool, default false)
+    When this server restarts, have the MDS keep the file locks that the
+    server held before, until the NFS clients have reclaimed them or the grace
+    period ends. No client of another server can take one of these locks
+    meanwhile, so the other servers that export the same file system need no
+    grace period for the restart of this one: use it with a recovery backend
+    that keeps the grace period to the server that restarts, such as rados_ng.
+    Needs an MDS that knows CEPH_RECLAIM_LOCKS. With one that does not, the
+    server discards its previous session as if this were false.
+
 register_service(bool, default false)
     Enable registration of the NFS service with the Ceph cluster.
     This allows Ceph to track the NFS service for health monitoring

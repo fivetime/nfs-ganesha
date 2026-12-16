@@ -610,6 +610,18 @@ static void nfs_lift_grace_locked(void)
 	 * the value to 0 gets to clean up the recovery db.
 	 */
 	if (nfs_in_grace()) {
+		struct glist_head *mi;
+
+		/* Let the FSALs release what was kept for reclaim, before
+		 * we grant what would conflict with it.
+		 */
+		glist_for_each(mi, &fsal_list) {
+			struct fsal_module *m =
+				glist_entry(mi, struct fsal_module, fsals);
+
+			m->m_ops.end_grace(m);
+		}
+
 		nfs_end_grace();
 		__sync_synchronize();
 		/* Now change the actual status */

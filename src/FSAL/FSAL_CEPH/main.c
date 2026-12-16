@@ -294,6 +294,7 @@ static struct config_item ceph_items[] = {
 	CONF_ITEM_BOOL("async", false, ceph_fsal_module, async),
 	CONF_ITEM_BOOL("zerocopy", false, ceph_fsal_module, zerocopy),
 	CONF_ITEM_BOOL("use_old_uuid", false, ceph_fsal_module, use_old_uuid),
+	CONF_ITEM_BOOL("reclaim_locks", false, ceph_fsal_module, reclaim_locks),
 	CONF_ITEM_BOOL("register_service", false, ceph_fsal_module,
 		       register_service),
 	CONF_ITEM_STR("nodeid", 1, MAXPATHLEN, NULL, ceph_fsal_module, nodeid),
@@ -836,6 +837,40 @@ static int reclaim_reset(struct ceph_mount *cm)
 
 	create_unique_id(cm, nodeid, &uuid);
 
+#ifdef CEPH_RECLAIM_LOCKS
+	/*
+	 * Our clients are about to reclaim their locks. If the MDS can, have
+	 * it keep the locks of our previous session until they have, so that
+	 * no client of another server takes one of them meanwhile. Then the
+	 * other servers need no grace period for our restart.
+	 */
+	if (CephFSM.reclaim_locks && nfs_in_grace()) {
+		ceph_status = ceph_start_reclaim(cm->cmount, uuid,
+						 CEPH_RECLAIM_LOCKS);
+		if (ceph_status == 0) {
+			LogEvent(COMPONENT_FSAL,
+				 "The MDS holds the locks of the previous session of %s until the end of the grace period",
+				 uuid);
+			/* If the grace period ends before this mount is in
+			 * the tree, the MDS releases the locks by itself
+			 * after mds_reclaim_locks_timeout.
+			 */
+			cm->cm_reclaim_locks = true;
+			ceph_set_uuid(cm->cmount, uuid);
+			gsh_free(nodeid, MEM_COMP_RECOVERY);
+			gsh_free(uuid, MEM_COMP_RECOVERY);
+			return 0;
+		}
+
+		/* Forget the attempt, and discard the session as before */
+		ceph_finish_reclaim(cm->cmount);
+		if (ceph_status != -ENOENT)
+			LogWarn(COMPONENT_FSAL,
+				"The MDS does not hold locks for a reclaim of %s: (%d) %s",
+				uuid, -ceph_status, strerror(-ceph_status));
+	}
+#endif
+
 	LogDebug(COMPONENT_FSAL, "Issuing reclaim reset for %s", uuid);
 
 	ceph_status = ceph_start_reclaim(cm->cmount, uuid, CEPH_RECLAIM_RESET);
@@ -864,6 +899,29 @@ static int reclaim_reset(struct ceph_mount *cm)
 	gsh_free(nodeid, MEM_COMP_RECOVERY);
 	gsh_free(uuid, MEM_COMP_RECOVERY);
 	return 0;
+}
+
+/* The clients have reclaimed what they will: release what is left */
+static void ceph_end_grace(struct fsal_module *module_in)
+{
+	struct avltree_node *node;
+
+	PTHREAD_RWLOCK_rdlock(&cmount_lock);
+	for (node = avltree_first(&avl_cmount); node != NULL;
+	     node = avltree_next(node)) {
+		struct ceph_mount *cm;
+
+		cm = avltree_container_of(node, struct ceph_mount,
+					  cm_avl_mount);
+		if (!cm->cm_reclaim_locks)
+			continue;
+		LogEvent(COMPONENT_FSAL,
+			 "Finishing the reclaim of the locks of %s on %s",
+			 cm->cm_user_id, cm->cm_mount_path);
+		ceph_finish_reclaim(cm->cmount);
+		cm->cm_reclaim_locks = false;
+	}
+	PTHREAD_RWLOCK_unlock(&cmount_lock);
 }
 
 /* ceph client reclaim for takeover of failed node */
@@ -1578,6 +1636,7 @@ MODULE_INIT void init(void)
 	myself->m_ops.init_config = init_config;
 	myself->m_ops.update_config = ceph_update_config;
 	myself->m_ops.fsal_reclaim_client = node_takeover_reclaim;
+	myself->m_ops.end_grace = ceph_end_grace;
 	myself->m_ops.handle_deleg_transition = handle_deleg_transition;
 	myself->m_ops.fsal_register_nfs_service = ceph_register_nfs_service;
 
