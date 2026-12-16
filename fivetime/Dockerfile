@@ -1,4 +1,4 @@
-# NFS-Ganesha with TLS client identities (branch tls-identity-cqos), on the Ceph
+# NFS-Ganesha with TLS client identities (branch tls-identity-cqos-reclaim), on the Ceph
 # image the cluster runs, for a CephNFS of its own (spec.server.image).
 #
 #   podman build -t <registry>/ceph-nfs-ganesha:<tag> fivetime/
@@ -7,13 +7,13 @@
 # Ceph headers by version. Only the Ganesha packages of the base are
 # replaced; every Ceph library and daemon stays as it is.
 
-ARG CEPH_IMAGE=ghcr.io/fivetime/ceph@sha256:ffd58c19178e12c1d4d66f15146b5ea35598e90a854d4ded34282c0a55c3f7b5
+ARG CEPH_IMAGE=ghcr.io/fivetime/ceph@sha256:aac0314912929c4511a7ee88a6229a713054831b129d4492936546413f56dd35
 
 FROM ${CEPH_IMAGE} AS build
 # Must be the Ceph version of the base image (ceph --version).
 ARG CEPH_DEVEL_VERSION=20.2.5
 ARG GANESHA_REPO=https://github.com/fivetime/nfs-ganesha.git
-ARG GANESHA_COMMIT=f1b31e93bcd78254f351be91d1b21c9246bc816d
+ARG GANESHA_COMMIT=bd71d23ca5adee2f72cbd0bc305adf01310025ad
 # The commit of fivetime/ntirpc that GANESHA_COMMIT has as src/libntirpc.
 ARG NTIRPC_COMMIT=857e6f163e503947b59e202c88e82cf948dfe550
 
@@ -26,6 +26,14 @@ RUN printf '[ceph-devel]\nname=ceph-devel\nbaseurl=https://download.ceph.com/rpm
         libnfsidmap-devel libblkid-devel libcap-devel libacl-devel \
         libuuid-devel libattr-devel && \
     dnf clean all
+
+# The libcephfs of the base image has CEPH_RECLAIM_LOCKS, with which the MDS
+# keeps the file locks of a server that restarts; the libcephfs-devel of the
+# release does not know the flag. The base image brings the header that goes
+# with its library, and FSAL_CEPH is built without the feature unless it sees
+# the flag there.
+RUN cp /usr/share/ceph/fivetime/libcephfs.h /usr/include/cephfs/libcephfs.h && \
+    grep -q 'define CEPH_RECLAIM_LOCKS' /usr/include/cephfs/libcephfs.h
 
 RUN git init -q /src && cd /src && \
     git remote add origin "${GANESHA_REPO}" && \
@@ -57,7 +65,7 @@ RUN mkdir /build && cd /build && \
         /out/etc/dbus-1/system.d/org.ganesha.nfsd.conf
 
 FROM ${CEPH_IMAGE}
-ARG GANESHA_COMMIT=f1b31e93bcd78254f351be91d1b21c9246bc816d
+ARG GANESHA_COMMIT=bd71d23ca5adee2f72cbd0bc305adf01310025ad
 # The packaged Ganesha goes first, so that no file of it is left beside the
 # new one. NFSv3, NLM and the RGW FSAL go with it and are not built.
 RUN rpm -qa 'nfs-ganesha*' libntirpc | xargs rpm -e --nodeps && \
@@ -68,6 +76,8 @@ RUN ldconfig && mkdir -p /run/ganesha /var/log/ganesha /var/lib/nfs/ganesha && \
     grep -qa max_export_combined_bw /usr/lib64/libganesha_nfsd.so.* && \
     test -x /usr/bin/ganesha-rados-grace && \
     test -e /usr/lib64/ganesha/libfsalceph.so && \
+    grep -qa 'The MDS holds the locks of the previous session' /usr/lib64/ganesha/libfsalceph.so && \
+    grep -qa 'session_timeout' /usr/lib64/ganesha/libfsalceph.so && \
     ! ldd /usr/bin/ganesha.nfsd /usr/lib64/ganesha/libfsalceph.so | grep 'not found'
 LABEL org.opencontainers.image.source="https://github.com/fivetime/nfs-ganesha" \
       org.opencontainers.image.revision="${GANESHA_COMMIT}"

@@ -53,6 +53,9 @@ jobs:
           docker run --rm --entrypoint sh "$image" -c 'command -v rpcinfo dbus-daemon ganesha-rados-grace'
           docker run --rm --entrypoint sh "$image" -c 'grep -qa QOS_DEFAULT_CONFIG /usr/lib64/libganesha_nfsd.so.*'
           docker run --rm --entrypoint sh "$image" -c 'grep -qa SetClusterMembers /usr/lib64/libganesha_nfsd.so.*'
+          # Built with the flag, on a libcephfs and beside an MDS that have it.
+          docker run --rm --entrypoint sh "$image" -c 'grep -qa "The MDS holds the locks of the previous session" /usr/lib64/ganesha/libfsalceph.so'
+          docker run --rm --entrypoint sh "$image" -c 'grep -qa " holding the locks of " /usr/bin/ceph-mds && test "$(rpm -V libcephfs2 | wc -l)" = 1'
 
       - name: Log in to ghcr.io
         uses: docker/login-action@v3
