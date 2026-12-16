@@ -95,6 +95,7 @@ struct ceph_fsal_module {
 	bool zerocopy;
 	bool use_old_uuid;
 	bool reclaim_locks;
+	uint32_t session_timeout;
 	bool register_service;
 	char *nodeid;
 	/* client_oc related */
