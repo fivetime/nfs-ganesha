@@ -306,6 +306,16 @@ static fsal_status_t fsal_reclaim_client(struct fsal_module *const fsal_hdl,
 }
 
 /**
+ * @brief The grace period of this server ends
+ *
+ * @param[in] fsal_hdl          FSAL module
+ */
+static void end_grace(struct fsal_module *const fsal_hdl)
+{
+	/* Nothing to let go of */
+}
+
+/**
  * @brief FSAL function to register nfs service to its
  * respective FSAL backend monitoring services
  */
@@ -342,6 +352,7 @@ struct fsal_ops def_fsal_ops = {
 	.fsal_extract_stats = fsal_extract_stats,
 	.fsal_reset_stats = fsal_reset_stats,
 	.fsal_reclaim_client = fsal_reclaim_client,
+	.end_grace = end_grace,
 	.fsal_register_nfs_service = fsal_register_nfs_service,
 	.fsal_unregister_nfs_service = fsal_unregister_nfs_service,
 };

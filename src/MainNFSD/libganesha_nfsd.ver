@@ -223,6 +223,7 @@
   nfs_pidfile_path;
   nfs_prereq_destroy;
   nfs_prereq_init;
+  nfs_in_grace;
   nfs_recovery_get_nodeid;
   nfs_recovery_fsal_reclaim_client;
   nfs_ServerBootTime;

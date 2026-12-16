@@ -354,7 +354,7 @@ extern struct gsh_refstr *no_export;
  * rules), increment the minor version
  */
 
-#define FSAL_MINOR_VERSION 1
+#define FSAL_MINOR_VERSION 2
 
 /* Forward references for object methods */
 
@@ -844,6 +844,16 @@ struct fsal_ops {
  */
 	fsal_status_t (*fsal_reclaim_client)(struct fsal_module *const fsal_hdl,
 					     char *nodeid);
+
+	/**
+ * @brief The grace period of this server ends.
+ *
+ * An FSAL that had its filesystem keep state for the clients to reclaim
+ * lets go of what they did not reclaim.
+ *
+ * @param[in] fsal_hdl          FSAL module
+ */
+	void (*end_grace)(struct fsal_module *const fsal_hdl);
 
 	/**
  * This function is used to register nfs service to its respective backend
