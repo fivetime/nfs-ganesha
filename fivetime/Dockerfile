@@ -1,4 +1,4 @@
-# NFS-Ganesha with TLS client identities (branch tls-identity), on the Ceph
+# NFS-Ganesha with TLS client identities (branch tls-identity-cqos), on the Ceph
 # image the cluster runs, for a CephNFS of its own (spec.server.image).
 #
 #   podman build -t <registry>/ceph-nfs-ganesha:<tag> fivetime/
@@ -7,13 +7,13 @@
 # Ceph headers by version. Only the Ganesha packages of the base are
 # replaced; every Ceph library and daemon stays as it is.
 
-ARG CEPH_IMAGE=ghcr.io/fivetime/ceph@sha256:17d1c612ef4c73d56bc3cd963bb609f29832bebeebac079438967128024f28f5
+ARG CEPH_IMAGE=ghcr.io/fivetime/ceph@sha256:ffd58c19178e12c1d4d66f15146b5ea35598e90a854d4ded34282c0a55c3f7b5
 
 FROM ${CEPH_IMAGE} AS build
 # Must be the Ceph version of the base image (ceph --version).
-ARG CEPH_DEVEL_VERSION=20.2.4
+ARG CEPH_DEVEL_VERSION=20.2.5
 ARG GANESHA_REPO=https://github.com/fivetime/nfs-ganesha.git
-ARG GANESHA_COMMIT=7babf73f7d2adfc4dc4d14ea9622af8f37f213b2
+ARG GANESHA_COMMIT=f1b31e93bcd78254f351be91d1b21c9246bc816d
 # The commit of fivetime/ntirpc that GANESHA_COMMIT has as src/libntirpc.
 ARG NTIRPC_COMMIT=857e6f163e503947b59e202c88e82cf948dfe550
 
@@ -57,7 +57,7 @@ RUN mkdir /build && cd /build && \
         /out/etc/dbus-1/system.d/org.ganesha.nfsd.conf
 
 FROM ${CEPH_IMAGE}
-ARG GANESHA_COMMIT=7babf73f7d2adfc4dc4d14ea9622af8f37f213b2
+ARG GANESHA_COMMIT=f1b31e93bcd78254f351be91d1b21c9246bc816d
 # The packaged Ganesha goes first, so that no file of it is left beside the
 # new one. NFSv3, NLM and the RGW FSAL go with it and are not built.
 RUN rpm -qa 'nfs-ganesha*' libntirpc | xargs rpm -e --nodeps && \

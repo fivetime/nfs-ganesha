@@ -48,10 +48,11 @@ jobs:
           set -eu
           image="${{ steps.meta.outputs.image }}"
           docker run --rm --entrypoint ganesha.nfsd "$image" -v | grep -F 'Release = V15.14'
-          docker run --rm --entrypoint rpm "$image" -q libcephfs2 librados2 | grep -c -- '-20\.2\.4-' | grep -x 2
+          docker run --rm --entrypoint rpm "$image" -q libcephfs2 librados2 | grep -c -- '-20\.2\.5-' | grep -x 2
           docker run --rm --entrypoint sh "$image" -c 'grep -q tlsid /usr/bin/ganesha.nfsd /usr/lib64/libganesha_nfsd.so*'
           docker run --rm --entrypoint sh "$image" -c 'command -v rpcinfo dbus-daemon ganesha-rados-grace'
           docker run --rm --entrypoint sh "$image" -c 'grep -qa QOS_DEFAULT_CONFIG /usr/lib64/libganesha_nfsd.so.*'
+          docker run --rm --entrypoint sh "$image" -c 'grep -qa SetClusterMembers /usr/lib64/libganesha_nfsd.so.*'
 
       - name: Log in to ghcr.io
         uses: docker/login-action@v3
