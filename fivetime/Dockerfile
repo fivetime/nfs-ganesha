@@ -13,9 +13,9 @@ FROM ${CEPH_IMAGE} AS build
 # Must be the Ceph version of the base image (ceph --version).
 ARG CEPH_DEVEL_VERSION=20.2.5
 ARG GANESHA_REPO=https://github.com/fivetime/nfs-ganesha.git
-ARG GANESHA_COMMIT=bd71d23ca5adee2f72cbd0bc305adf01310025ad
+ARG GANESHA_COMMIT=2eca036420d4a15839b386ddf66b498340140a66
 # The commit of fivetime/ntirpc that GANESHA_COMMIT has as src/libntirpc.
-ARG NTIRPC_COMMIT=857e6f163e503947b59e202c88e82cf948dfe550
+ARG NTIRPC_COMMIT=846809fbb1ee60fea42ed182654e8506edc0fdd3
 
 RUN printf '[ceph-devel]\nname=ceph-devel\nbaseurl=https://download.ceph.com/rpm-%s/el9/x86_64/\ngpgcheck=0\nenabled=1\n' \
         "${CEPH_DEVEL_VERSION}" > /etc/yum.repos.d/ceph-devel.repo && \
@@ -65,7 +65,7 @@ RUN mkdir /build && cd /build && \
         /out/etc/dbus-1/system.d/org.ganesha.nfsd.conf
 
 FROM ${CEPH_IMAGE}
-ARG GANESHA_COMMIT=bd71d23ca5adee2f72cbd0bc305adf01310025ad
+ARG GANESHA_COMMIT=2eca036420d4a15839b386ddf66b498340140a66
 # The packaged Ganesha goes first, so that no file of it is left beside the
 # new one. NFSv3, NLM and the RGW FSAL go with it and are not built.
 RUN rpm -qa 'nfs-ganesha*' libntirpc | xargs rpm -e --nodeps && \
