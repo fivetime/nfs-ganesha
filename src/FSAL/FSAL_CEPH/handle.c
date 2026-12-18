@@ -2679,9 +2679,15 @@ err:
 					     FSAL_O_CLOSED);
 	}
 
+	return ceph2fsal_error(retval);
+
 exit:
 
-	return ceph2fsal_error(retval);
+	/* No lock call was made, and retval is still 0: to convert that would
+	 * grant the lock. This is where a server ends up whose CephFS session
+	 * is gone, for it cannot open the file any more.
+	 */
+	return status;
 }
 #endif
 
